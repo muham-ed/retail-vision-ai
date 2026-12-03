@@ -161,7 +161,7 @@ class DatabaseManager:
     @staticmethod
     def fetch_latest_scenario_results(scenario_name: str, camera_id: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
         """
-        Fetches the latest scenario output results for dashboard live telemetry.
+        Fetches the latest scenario output results ordered by task completion timestamp.
         """
         query = """
             SELECT sr.*, vt.completed_at
@@ -173,7 +173,7 @@ class DatabaseManager:
         if camera_id:
             query += " AND sr.camera_id = %s"
             params.append(camera_id)
-        query += " ORDER BY sr.timestamp DESC LIMIT %s;"
+        query += " ORDER BY COALESCE(vt.completed_at, vt.started_at, sr.timestamp) DESC LIMIT %s;"
         params.append(limit)
 
         with get_db_cursor() as cursor:
