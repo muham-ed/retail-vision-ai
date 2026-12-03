@@ -1,0 +1,1 @@
+Model: RFDETRLarge | Device: CPU | Frames: 41 | Time: 34.3s | Speed: 1.19 FPS | Final IN=0 OUT=0
