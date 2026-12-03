@@ -1,22 +1,14 @@
 import os
-import sys
 import json
 import numpy as np
 import pandas as pd
 import streamlit as st
-
-try:
-    import plotly.express as px
-    import plotly.graph_objects as go
-    HAS_PLOTLY = True
-except ImportError:
-    HAS_PLOTLY = False
-
-from datetime import datetime, timedelta
+import plotly.express as px
+from datetime import datetime
 
 # Page Configuration
 st.set_page_config(
-    page_title="Retail Vision AI | لوحة التحكم الحية 100%",
+    page_title="Retail Vision AI | لوحة التحكم الذكية الحية 100%",
     page_icon="👁️",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -109,7 +101,7 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-# Helper function to fetch live scenarios from PostgreSQL DB without silent suppression
+# Helper function to fetch live scenarios from PostgreSQL DB
 @st.cache_data(ttl=15, show_spinner=False)
 def get_live_scenario_metrics(scenario_name: str, camera_id: str):
     results = DatabaseManager.fetch_latest_scenario_results(scenario_name=scenario_name, camera_id=camera_id, limit=1)
@@ -120,9 +112,9 @@ def get_live_scenario_metrics(scenario_name: str, camera_id: str):
         return m_json
     return None
 
-# Portable Paths
+# Portable System Paths
 base_dir = os.path.dirname(os.path.abspath(__file__))
-dir_client = os.path.join(base_dir, "فيديوالعميل")
+dir_client = os.getenv("RVA_CLIENT_DIR", os.path.join(base_dir, "فيديوالعميل"))
 pdf_app_path = os.path.join(dir_client, "RetailVisionAI_Rally2027_Application.pdf")
 pdf_deck_path = os.path.join(dir_client, "RetailVisionAI_Rally2027_Deck.pdf")
 pdf_bmc_path = os.path.join(dir_client, "Business_Model_Canvas_RetailVisionAI.pdf")
@@ -152,6 +144,8 @@ with st.sidebar:
     if st.button("🔄 تحديث بيانات PostgreSQL لايف", use_container_width=True):
         st.cache_data.clear()
         st.rerun()
+
+    st.markdown(f"**التحديث الحالي:** {datetime.now().strftime('%H:%M:%S')}")
 
     st.markdown("#### 🎯 أزرار التحميل المباشرة")
 
@@ -199,7 +193,7 @@ tab_video, tab_overview, tab_heatmap, tab_queues, tab_shelves, tab_ad_campaigns,
 # ----------------- TAB 0: LIVE VIDEO & AI DETECTION -----------------
 with tab_video:
     st.markdown(f"### 📹 البث المباشر معالج بنموذج RF-DETR + ByteTrack ({active_camera_id})")
-    st.info("تم تطبيق الذكاء الاصطناعي وتتبع الهويات وخطوط العد المباشرة على فيديو الكاميرات الميداني.")
+    st.info(f"عرض تحليلات البث المباشر الموثقة لكاميرا ({active_camera_id}) لفرع ({selected_branch}).")
 
     video_col1, video_col2 = st.columns([2, 1])
 
@@ -258,7 +252,6 @@ with tab_overview:
 
     avg_dwell_str = "—"
     if dwell_metrics and isinstance(dwell_metrics, dict):
-        # Iterate dynamically over zones
         for z_name, z_data in dwell_metrics.items():
             if isinstance(z_data, dict) and "average_dwell_seconds" in z_data:
                 avg_dwell_str = f"{round(z_data['average_dwell_seconds'] / 60.0, 1)} د"
@@ -266,7 +259,6 @@ with tab_overview:
 
     max_wait_str = "—"
     if queue_wait_metrics and isinstance(queue_wait_metrics, dict):
-        # Iterate dynamically over queue zones
         for q_name, q_data in queue_wait_metrics.items():
             if isinstance(q_data, dict) and "maximum_wait_time_seconds" in q_data:
                 max_wait_str = f"{round(q_data['maximum_wait_time_seconds'] / 60.0, 1)} د"
@@ -311,15 +303,19 @@ with tab_overview:
 
     g1, g2 = st.columns([2, 1])
     with g1:
-        st.markdown("#### 📈 حركة تدفق الزوار على مدار الساعة (Hourly Traffic)")
+        st.markdown("#### 📈 المسارات الأكثر تكراراً للزوار (Top Customer Routes)")
         path_analysis_metrics = get_live_scenario_metrics("path_analysis", active_camera_id)
-        if path_analysis_metrics and ("hourly_traffic" in path_analysis_metrics or "hourly" in path_analysis_metrics):
-            traffic_data = path_analysis_metrics.get("hourly_traffic") or path_analysis_metrics.get("hourly")
-            df_hourly = pd.DataFrame(traffic_data)
-            fig_traffic = px.line(
-                df_hourly,
-                markers=True,
-                color_discrete_map={"الداخلين (In)": "#38bdf8", "الخارجين (Out)": "#f43f5e"}
+        if path_analysis_metrics and "top_customer_routes" in path_analysis_metrics:
+            routes_data = path_analysis_metrics["top_customer_routes"]
+            df_routes = pd.DataFrame(routes_data)
+            fig_traffic = px.bar(
+                df_routes,
+                x="path",
+                y="frequency",
+                text="percentage",
+                labels={"path": "المسار داخل المحل", "frequency": "عدد التكرارات"},
+                color="frequency",
+                color_continuous_scale="Blues"
             )
             fig_traffic.update_layout(
                 plot_bgcolor="rgba(0,0,0,0)",
@@ -329,16 +325,23 @@ with tab_overview:
             )
             st.plotly_chart(fig_traffic, use_container_width=True)
         else:
-            st.info("ℹ️ لا توجد بيانات تدفق زوار بالساعة مسجلة في قاعدة البيانات بعد.")
+            st.info("ℹ️ لا توجد مسارات حركة مسجلة في قاعدة البيانات بعد.")
 
     with g2:
         st.markdown("#### 🎯 توزيع زيارات أقسام المتجر")
         zone_occupancy_metrics = get_live_scenario_metrics("zone_occupancy", active_camera_id)
         if zone_occupancy_metrics and isinstance(zone_occupancy_metrics, dict):
-            dept_data = zone_occupancy_metrics.get("departments") or zone_occupancy_metrics.get("zones") or zone_occupancy_metrics
-            if isinstance(dept_data, dict) and len(dept_data) > 0:
+            labels_list, values_list = [], []
+            for z_name, z_info in zone_occupancy_metrics.items():
+                if isinstance(z_info, dict):
+                    peak_val = z_info.get("peak_occupancy", 0)
+                    if peak_val > 0:
+                        labels_list.append(z_name)
+                        values_list.append(peak_val)
+            if labels_list and values_list:
                 fig_pie = px.pie(
-                    names=list(dept_data.keys()), values=[v.get("peak_occupancy", 1) if isinstance(v, dict) else v for v in dept_data.values()],
+                    names=labels_list,
+                    values=values_list,
                     hole=0.55,
                     color_discrete_sequence=px.colors.sequential.Blues
                 )
@@ -350,9 +353,9 @@ with tab_overview:
                 )
                 st.plotly_chart(fig_pie, use_container_width=True)
             else:
-                st.info("ℹ️ لا توجد بيانات توزيع أقسام مسجلة في قاعدة البيانات بعد.")
+                st.info("ℹ️ لا توجد بيانات كثافة أقسام مسجلة بعد.")
         else:
-            st.info("ℹ️ لا توجد بيانات توزيع أقسام مسجلة في قاعدة البيانات بعد.")
+            st.info("ℹ️ لا توجد بيانات كثافة أقسام مسجلة في قاعدة البيانات بعد.")
 
 # ----------------- TAB 2: HEATMAP -----------------
 with tab_heatmap:
@@ -362,9 +365,9 @@ with tab_heatmap:
         st.image(heatmap_metrics["image_path"], caption="الخريطة الحرارية المندمجة مع المخطط الهندسي للمتجر لايف من PostgreSQL", use_container_width=True)
         col_heat1, col_heat2 = st.columns(2)
         with col_heat1:
-            st.success("⭐ **المنطقة الذهبية (Hot Zone):** المنطقة الأكثر كثافة بحسب التحليل الفعلي.")
+            st.success(f"⭐ **كثافة الوقوف القصوى:** {heatmap_metrics.get('max_density_intensity', '—')}")
         with col_heat2:
-            st.warning("⚠️ **المنطقة المهجورة (Cold Zone):** المناطق منخفضة الكثافة بالمتجر.")
+            st.info(f"📊 **إجمالي الخطوات المسجلة:** {heatmap_metrics.get('total_footsteps_logged', '—')}")
     else:
         st.info("ℹ️ لا توجد خريطة حرارية محفوظة في قاعدة البيانات حتى الآن. قم بتشغيل معالجة الفيديو لتوليد الخريطة الحرارية.")
 
@@ -375,13 +378,20 @@ with tab_queues:
 
     qc1, qc2 = st.columns([1, 1])
     with qc1:
-        st.markdown("#### طول الطابور (عدد الأشخاص الواقفين)")
-        if queue_length_metrics and ("hourly_queue" in queue_length_metrics or "by_hour" in queue_length_metrics):
-            q_data = queue_length_metrics.get("hourly_queue") or queue_length_metrics.get("by_hour")
-            df_q = pd.DataFrame(q_data)
-            fig_q = px.bar(df_q, color_continuous_scale="Reds")
-            fig_q.update_layout(plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)", font=dict(color="#94a3b8"))
-            st.plotly_chart(fig_q, use_container_width=True)
+        st.markdown("#### متوسط طول طابور الكاشير")
+        if queue_length_metrics and isinstance(queue_length_metrics, dict):
+            q_names, q_avg_lens = [], []
+            for q_name, q_data in queue_length_metrics.items():
+                if isinstance(q_data, dict):
+                    q_names.append(q_name)
+                    q_avg_lens.append(q_data.get("average_queue_length", 0))
+            if q_names:
+                df_q = pd.DataFrame({"الكاشير": q_names, "متوسط طول الطابور": q_avg_lens})
+                fig_q = px.bar(df_q, x="الكاشير", y="متوسط طول الطابور", color="متوسط طول الطابور", color_continuous_scale="Reds")
+                fig_q.update_layout(plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)", font=dict(color="#94a3b8"))
+                st.plotly_chart(fig_q, use_container_width=True)
+            else:
+                st.info("ℹ️ لا توجد بيانات طوابير كاشير مسجلة في قاعدة البيانات بعد.")
         else:
             st.info("ℹ️ لا توجد بيانات طوابير كاشير مسجلة في قاعدة البيانات بعد.")
 
@@ -426,10 +436,9 @@ with tab_ad_campaigns:
     st.markdown("### 📢 مقترحات الحملات الإعلانية الذكية المولدة من بيانات PostgreSQL")
     st.caption("يتم توليد هذه التوصيات ديناميكياً بناءً على أرقام الكاميرات الفعلية وأوقات الذروة والمناطق الباردة.")
 
-    # Dynamic Ad Campaign Generation from live telemetry
     if lc_metrics or heatmap_metrics or queue_length_metrics:
         total_visitors_logged = lc_metrics.get("total_in", 0) if lc_metrics else 0
-        st.success(f"🎯 **تحليل ذكي بناءً على {total_visitors_logged} زائر مسجل حياً من الكاميرا ({active_camera_id}):**")
+        st.success(f"🎯 **تحليل ذكي بناءً على الكاميرا ({active_camera_id}) والفرع ({selected_branch}):**")
 
         ad_c1, ad_c2 = st.columns(2)
         with ad_c1:
@@ -438,7 +447,7 @@ with tab_ad_campaigns:
                 <h4 style="color: #60a5fa; margin-top:0;">🎯 حملة استهداف أوقات الذروة</h4>
                 <p><b>الكاميرا المصدر:</b> {active_camera_id}</p>
                 <p><b>إجمالي حركة القدمين المسجلة:</b> {total_visitors_logged} زائر</p>
-                <p><b>التوصية:</b> إطلاق حملة ممولة على فيسبوك وإنستجرام بنطاق 3 كم حول المتجر قبل ساعات الذروة المسجلة.</p>
+                <p><b>التوصية:</b> إطلاق حملات ممولة بنطاق حغرافي مستهدف حول المتجر قبل أوقات الذروة المسجلة.</p>
             </div>
             """, unsafe_allow_html=True)
         with ad_c2:
@@ -446,7 +455,7 @@ with tab_ad_campaigns:
             <div style="background: rgba(30,41,59,0.8); border: 1px solid #10b981; border-radius: 12px; padding: 20px;">
                 <h4 style="color: #34d399; margin-top:0;">⚡ حملة تنشيط المناطق المهجورة (Cold Zones)</h4>
                 <p><b>الهدف:</b> توجيه الزوار إلى الأرفف المنخفضة الكثافة عبر كوبونات الخصم الفورية عند الكاشير.</p>
-                <p><b>طريقة التوزيع:</b> إرسال رسائل خصم 15% على المنتجات الهادئة في صالة العرض.</p>
+                <p><b>طريقة التوزيع:</b> إرسال رسائل خصم ترويجية على الأرفف الهادئة بصالة العرض.</p>
             </div>
             """, unsafe_allow_html=True)
     else:
