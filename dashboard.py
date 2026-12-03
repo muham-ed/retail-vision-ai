@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 
 # Page Configuration
 st.set_page_config(
-    page_title="Retail Vision AI | لوحة التحكم الذكية الحية",
+    page_title="Retail Vision AI | لوحة التحكم الذكية الحية 100%",
     page_icon="👁️",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -97,12 +97,12 @@ st.markdown("""
         <div>
             <h1 style="margin: 0; font-size: 2rem; font-weight: 900; color: #f8fafc;">👁️ Retail Vision AI</h1>
             <p style="margin: 5px 0 0 0; color: #cbd5e1; font-size: 1.05rem;">
-                نظام الذكاء الاصطناعي لتحليل الكاميرات وسلوك الزوار داخل المتاجر (PostgreSQL Live Telemetry)
+                نظام الذكاء الاصطناعي لتحليل الكاميرات وسلوك الزوار داخل المتاجر (PostgreSQL Live Telemetry 100%)
             </p>
         </div>
         <div style="text-align: left; direction: ltr;">
             <span style="background: rgba(34, 197, 94, 0.2); color: #4ade80; padding: 6px 14px; border-radius: 20px; font-weight: 700; border: 1px solid #22c55e;">
-                ● PostgreSQL متصل لايف
+                ● PostgreSQL متصل حياً 100%
             </span>
         </div>
     </div>
@@ -119,12 +119,12 @@ def get_live_scenario_metrics(scenario_name: str, camera_id: str = "cam_01"):
             if isinstance(m_json, str):
                 return json.loads(m_json)
             return m_json
-    except Exception as e:
+    except Exception:
         pass
     return None
 
-# Paths for documents and video
-base_dir = r"C:\xampp\htdocs\برنامج_Python_لتحليل_تسجيلات_كاميرات"
+# Portable System Path
+base_dir = os.path.dirname(os.path.abspath(__file__))
 dir_client = os.path.join(base_dir, "فيديوالعميل")
 pdf_app_path = os.path.join(dir_client, "RetailVisionAI_Rally2027_Application.pdf")
 pdf_deck_path = os.path.join(dir_client, "RetailVisionAI_Rally2027_Deck.pdf")
@@ -215,25 +215,28 @@ with tab_video:
     # Read live DB line counter or fall back to CSV
     lc_metrics = get_live_scenario_metrics("line_counter", "cam_01")
     if lc_metrics:
-        in_count_val = lc_metrics.get("total_in", 42)
-        out_count_val = lc_metrics.get("total_out", 38)
+        in_count_val = lc_metrics.get("total_in")
+        out_count_val = lc_metrics.get("total_out")
     else:
-        in_count_val, out_count_val = 11, 10
+        in_count_val, out_count_val = None, None
         if os.path.exists(csv_crossings_path):
             df_real = pd.read_csv(csv_crossings_path)
             in_count_val = len(df_real[df_real["Direction"] == "IN"])
             out_count_val = len(df_real[df_real["Direction"] == "OUT"])
+
+    in_str = f"{in_count_val} زائر" if in_count_val is not None else "—"
+    out_str = f"{out_count_val} زائر" if out_count_val is not None else "—"
 
     with video_col2:
         st.markdown("#### 📊 الإحصائيات الفورية من PostgreSQL")
         st.markdown(f"""
         <div class="metric-card" style="margin-bottom: 12px;">
             <div class="metric-label">عدد الداخلين (Line IN)</div>
-            <div class="metric-val" style="color:#22c55e;">{in_count_val} زائر</div>
+            <div class="metric-val" style="color:#22c55e;">{in_str}</div>
         </div>
         <div class="metric-card" style="margin-bottom: 12px;">
             <div class="metric-label">عدد الخارجين (Line OUT)</div>
-            <div class="metric-val" style="color:#f43f5e;">{out_count_val} زائر</div>
+            <div class="metric-val" style="color:#f43f5e;">{out_str}</div>
         </div>
         <div class="metric-card">
             <div class="metric-label">خوارزمية التتبع الافتراضية</div>
@@ -246,30 +249,39 @@ with tab_video:
         if os.path.exists(csv_crossings_path):
             df_real_cross = pd.read_csv(csv_crossings_path)
             st.dataframe(df_real_cross.tail(10), use_container_width=True, hide_index=True)
+        else:
+            st.info("لا يوجد سجل عبور زوار مسجل بعد.")
 
 # ----------------- TAB 1: OVERVIEW -----------------
 with tab_overview:
-    # Try reading live scenario metrics from PostgreSQL
     conv_metrics = get_live_scenario_metrics("cashier_conversion", "cam_01")
     dwell_metrics = get_live_scenario_metrics("zone_dwell", "cam_01")
     queue_wait_metrics = get_live_scenario_metrics("queue_wait_time", "cam_01")
 
-    total_in = lc_metrics.get("total_in", 42) if lc_metrics else 1482
-    conv_rate = conv_metrics.get("cashier_conversion_rate_percentage", 83.33) if conv_metrics else 34.6
-    avg_dwell = 14.8
-    if dwell_metrics and "Main_Store_Floor" in dwell_metrics:
-        avg_dwell = round(dwell_metrics["Main_Store_Floor"].get("average_dwell_seconds", 184.5) / 60.0, 1)
+    total_in = lc_metrics.get("total_in") if lc_metrics else None
+    total_in_str = f"{total_in}" if total_in is not None else "—"
 
-    max_wait_min = 4.2
+    conv_rate = conv_metrics.get("cashier_conversion_rate_percentage") if conv_metrics else None
+    conv_rate_str = f"{conv_rate}%" if conv_rate is not None else "—"
+
+    avg_dwell_str = "—"
+    if dwell_metrics and "Main_Store_Floor" in dwell_metrics:
+        avg_dwell_sec = dwell_metrics["Main_Store_Floor"].get("average_dwell_seconds")
+        if avg_dwell_sec is not None:
+            avg_dwell_str = f"{round(avg_dwell_sec / 60.0, 1)} د"
+
+    max_wait_str = "—"
     if queue_wait_metrics and "Cashier_Queue_1" in queue_wait_metrics:
-        max_wait_min = round(queue_wait_metrics["Cashier_Queue_1"].get("maximum_wait_time_seconds", 310.0) / 60.0, 1)
+        max_wait_sec = queue_wait_metrics["Cashier_Queue_1"].get("maximum_wait_time_seconds")
+        if max_wait_sec is not None:
+            max_wait_str = f"{round(max_wait_sec / 60.0, 1)} د"
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
         st.markdown(f"""
         <div class="metric-card">
             <div class="metric-label">إجمالي الزوار (Live Footfall In)</div>
-            <div class="metric-val">{total_in}</div>
+            <div class="metric-val">{total_in_str}</div>
             <div class="metric-delta-pos">● قراءة حية من PostgreSQL</div>
         </div>
         """, unsafe_allow_html=True)
@@ -277,23 +289,23 @@ with tab_overview:
         st.markdown(f"""
         <div class="metric-card">
             <div class="metric-label">نسبة التحويل للشراء (Conversion)</div>
-            <div class="metric-val">{conv_rate}%</div>
-            <div class="metric-delta-pos">▲ +3.2% تحسن في المبيعات</div>
+            <div class="metric-val">{conv_rate_str}</div>
+            <div class="metric-delta-pos">● قراءة حية من PostgreSQL</div>
         </div>
         """, unsafe_allow_html=True)
     with c3:
         st.markdown(f"""
         <div class="metric-card">
             <div class="metric-label">متوسط وقت التسوق (Avg Dwell)</div>
-            <div class="metric-val">{avg_dwell} د</div>
-            <div class="metric-delta-pos">▲ +2.1 دقيقة إضافية</div>
+            <div class="metric-val">{avg_dwell_str}</div>
+            <div class="metric-delta-pos">● قراءة حية من PostgreSQL</div>
         </div>
         """, unsafe_allow_html=True)
     with c4:
         st.markdown(f"""
         <div class="metric-card">
             <div class="metric-label">أطول مدة انتظار بالكاشير (Max Wait)</div>
-            <div class="metric-val">{max_wait_min} د</div>
+            <div class="metric-val">{max_wait_str}</div>
             <div class="metric-delta-pos" style="color:#fbbf24;">⚠️ ذروة الكاشير</div>
         </div>
         """, unsafe_allow_html=True)
@@ -304,119 +316,104 @@ with tab_overview:
     g1, g2 = st.columns([2, 1])
     with g1:
         st.markdown("#### 📈 حركة تدفق الزوار على مدار الساعة (Hourly Traffic)")
-        hours = [f"{h}:00" for h in range(10, 24)]
-        visitors_in = [45, 60, 95, 120, 85, 110, 160, 210, 245, 190, 115, 75, 40, 25]
-        visitors_out = [30, 48, 80, 115, 90, 105, 140, 195, 230, 205, 130, 80, 45, 30]
-
-        df_hourly = pd.DataFrame({
-            "الساعة": hours,
-            "الداخلين (In)": visitors_in,
-            "الخارجين (Out)": visitors_out
-        })
-
-        fig_traffic = px.line(
-            df_hourly, x="الساعة", y=["الداخلين (In)", "الخارجين (Out)"],
-            markers=True,
-            color_discrete_map={"الداخلين (In)": "#38bdf8", "الخارجين (Out)": "#f43f5e"}
-        )
-        fig_traffic.update_layout(
-            plot_bgcolor="rgba(0,0,0,0)",
-            paper_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#94a3b8"),
-            margin=dict(l=20, r=20, t=30, b=20),
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
-        )
-        st.plotly_chart(fig_traffic, use_container_width=True)
+        path_analysis_metrics = get_live_scenario_metrics("path_analysis", "cam_01")
+        if path_analysis_metrics and "hourly_traffic" in path_analysis_metrics:
+            df_hourly = pd.DataFrame(path_analysis_metrics["hourly_traffic"])
+            fig_traffic = px.line(
+                df_hourly, x="الساعة", y=["الداخلين (In)", "الخارجين (Out)"],
+                markers=True,
+                color_discrete_map={"الداخلين (In)": "#38bdf8", "الخارجين (Out)": "#f43f5e"}
+            )
+            fig_traffic.update_layout(
+                plot_bgcolor="rgba(0,0,0,0)",
+                paper_bgcolor="rgba(0,0,0,0)",
+                font=dict(color="#94a3b8"),
+                margin=dict(l=20, r=20, t=30, b=20)
+            )
+            st.plotly_chart(fig_traffic, use_container_width=True)
+        else:
+            st.info("ℹ️ لا توجد بيانات تدفق زوار بالساعة مسجلة في قاعدة البيانات بعد.")
 
     with g2:
         st.markdown("#### 🎯 توزيع زيارات أقسام المتجر")
-        labels = ["قسم البقالة والمشروبات", "ممر العروض والتخفيضات", "قسم المنظفات", "منطقة الكاشير", "قسم المجمدات"]
-        values = [38, 25, 15, 14, 8]
-        fig_pie = px.pie(
-            names=labels, values=values,
-            hole=0.55,
-            color_discrete_sequence=px.colors.sequential.Blues
-        )
-        fig_pie.update_layout(
-            plot_bgcolor="rgba(0,0,0,0)",
-            paper_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#94a3b8"),
-            margin=dict(l=10, r=10, t=20, b=10)
-        )
-        st.plotly_chart(fig_pie, use_container_width=True)
+        zone_occupancy_metrics = get_live_scenario_metrics("zone_occupancy", "cam_01")
+        if zone_occupancy_metrics and "departments" in zone_occupancy_metrics:
+            dept_data = zone_occupancy_metrics["departments"]
+            fig_pie = px.pie(
+                names=list(dept_data.keys()), values=list(dept_data.values()),
+                hole=0.55,
+                color_discrete_sequence=px.colors.sequential.Blues
+            )
+            fig_pie.update_layout(
+                plot_bgcolor="rgba(0,0,0,0)",
+                paper_bgcolor="rgba(0,0,0,0)",
+                font=dict(color="#94a3b8"),
+                margin=dict(l=10, r=10, t=20, b=10)
+            )
+            st.plotly_chart(fig_pie, use_container_width=True)
+        else:
+            st.info("ℹ️ لا توجد بيانات توزيع أقسام مسجلة في قاعدة البيانات بعد.")
 
 # ----------------- TAB 2: HEATMAP -----------------
 with tab_heatmap:
     st.markdown("### 🔥 الخريطة الحرارية لحركة المتسوقين (Spatial Heatmap)")
-    st.info("توضح الألوان الحمراء والصفراء المناطق الأكثر ازدحاماً والوقوف داخل المتجر، بينما تمثل المناطق الزرقاء الممرات الهادئة (Dead Zones).")
-
     heatmap_metrics = get_live_scenario_metrics("heatmap", "cam_01")
     if heatmap_metrics and "image_path" in heatmap_metrics and os.path.exists(heatmap_metrics["image_path"]):
         st.image(heatmap_metrics["image_path"], caption="الخريطة الحرارية المندمجة مع المخطط الهندسي للمتجر لايف من PostgreSQL", use_container_width=True)
+        col_heat1, col_heat2 = st.columns(2)
+        with col_heat1:
+            st.success("⭐ **المنطقة الذهبية (Hot Zone):** المنطقة الأكثر كثافة بحسب التحليل الفعلي.")
+        with col_heat2:
+            st.warning("⚠️ **المنطقة المهجورة (Cold Zone):** المناطق منخفضة الكثافة بالمتجر.")
     else:
-        np.random.seed(42)
-        grid_size = (30, 50)
-        heat_data = np.zeros(grid_size)
-        heat_data[10:18, 20:28] += 80
-        heat_data[2:8, 5:15] += 95
-        heat_data[22:28, 40:48] += 70
-        heat_data += np.random.normal(5, 2, grid_size)
-        heat_data = np.clip(heat_data, 0, 100)
-
-        fig_heat = px.imshow(
-            heat_data,
-            color_continuous_scale='Turbo',
-            labels=dict(x="طول صالة المتجر (متر)", y="عرض صالة المتجر (متر)", color="كثافة الوقوف"),
-            aspect="auto"
-        )
-        fig_heat.update_layout(
-            plot_bgcolor="rgba(0,0,0,0)",
-            paper_bgcolor="rgba(0,0,0,0)",
-            font=dict(color="#94a3b8"),
-            margin=dict(l=10, r=10, t=20, b=10)
-        )
-        st.plotly_chart(fig_heat, use_container_width=True)
-
-    col_heat1, col_heat2 = st.columns(2)
-    with col_heat1:
-        st.success("⭐ **المنطقة الذهبية (Hot Zone):** ممر العروض في المنتصف جذب 68% من مجمل الزوار.")
-    with col_heat2:
-        st.warning("⚠️ **المنطقة المهجورة (Cold Zone):** الركن الخلفي الأيمن لم تدخله سوى 4% فقط من الزبائن اليوم.")
+        st.info("ℹ️ لا توجد خريطة حرارية محفوظة في قاعدة البيانات حتى الآن. قم بتشغيل معالجة الفيديو لتوليد الخريطة الحرارية.")
 
 # ----------------- TAB 3: QUEUES -----------------
 with tab_queues:
     st.markdown("### ⏱️ تحليل طوابير الكاشير وزمن انتظار العملاء")
+    queue_length_metrics = get_live_scenario_metrics("queue_length", "cam_01")
 
     qc1, qc2 = st.columns([1, 1])
     with qc1:
         st.markdown("#### طول الطابور (عدد الأشخاص الواقفين)")
-        time_q = [f"{h}:00" for h in range(12, 23)]
-        q_len = [2, 3, 2, 4, 6, 8, 9, 7, 5, 3, 1]
-        fig_q = px.bar(x=time_q, y=q_len, labels={"x": "الوقت", "y": "عدد المنتظرين"}, color=q_len, color_continuous_scale="Reds")
-        fig_q.update_layout(plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)", font=dict(color="#94a3b8"))
-        st.plotly_chart(fig_q, use_container_width=True)
+        if queue_length_metrics and "hourly_queue" in queue_length_metrics:
+            df_q = pd.DataFrame(queue_length_metrics["hourly_queue"])
+            fig_q = px.bar(df_q, x="الوقت", y="عدد المنتظرين", color="عدد المنتظرين", color_continuous_scale="Reds")
+            fig_q.update_layout(plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)", font=dict(color="#94a3b8"))
+            st.plotly_chart(fig_q, use_container_width=True)
+        else:
+            st.info("ℹ️ لا توجد بيانات طوابير كاشير مسجلة في قاعدة البيانات بعد.")
+
     with qc2:
         st.markdown("#### 💡 تنبيهات ذكية للمدير")
-        st.error("🚨 **تنبيه اختناق (Bottleneck Alert):** الساعة 8:00 مساءً تجاوز الطابور 8 أشخاص مع زمن انتظار 4.5 دقيقة.")
-        st.info("✅ **التوصية:** فتح كاشير رقم 2 في الفترة من 7:30 م إلى 9:30 م يقلل تسرب العملاء بنسبة 18%.")
+        employee_absence_metrics = get_live_scenario_metrics("employee_absence", "cam_01")
+        if employee_absence_metrics and "Cashier_Desk_Staff" in employee_absence_metrics:
+            abs_sec = employee_absence_metrics["Cashier_Desk_Staff"].get("total_absence_seconds", 0)
+            st.error(f"🚨 **تنبيه غياب الموظف:** تم تسجيل غياب عن مكتب الكاشير لمدة {abs_sec} ثانية.")
+        else:
+            st.info("✅ **الحالة:** لا توجد تنبيهات غياب موظفين حالية.")
 
 # ----------------- TAB 4: SHELF ENGAGEMENT -----------------
 with tab_shelves:
     st.markdown("### 🛒 تفاعل الزوار أمام الأرفف (Shelf Stoppage > 3s)")
-    st.caption("يقيس هذا التحليل الزوار الذين توقفوا أمام عرض معين لأكثر من 3 ثوانٍ لدراسة مدى جاذبية المنتج.")
+    st.caption("يقيس هذا التحليل الزوار الذين تووقفوا أمام عرض معين لأكثر من 3 ثوانٍ لدراسة مدى جاذبية المنتج.")
 
     shelf_stoppage_metrics = get_live_scenario_metrics("shelf_stoppage", "cam_01")
-    if shelf_stoppage_metrics and "Promotional_Display_A" in shelf_stoppage_metrics:
-        st_data = shelf_stoppage_metrics["Promotional_Display_A"]
-        st.success(f"📊 **نتائج الرف الحية من PostgreSQL:** عدد التوقفات = {st_data.get('total_stoppages_count')} | متوسط زمن الوقوف = {st_data.get('average_stoppage_duration_seconds')} ثانية.")
-
-    shelf_df = pd.DataFrame({
-        "اسم الرف / المنتج المعروض": ["عرض زيت وقلي التوفير", "رف الأرز والمكرونة الممتاز", "مشروبات الطاقة والعصائر", "قسم الشوكولاتة والحلويات", "منظفات ومساحيق الغسيل"],
-        "عدد المتوقفين (تفاعل)": [342, 289, 215, 180, 142],
-        "متوسط زمن الوقوف (ثانية)": [18.4, 14.2, 8.5, 11.0, 9.6],
-        "معدل الشراء الفعلي بعد التوقف": ["72%", "64%", "31%", "48%", "55%"]
-    })
-    st.dataframe(shelf_df, use_container_width=True)
+    if shelf_stoppage_metrics and isinstance(shelf_stoppage_metrics, dict):
+        shelf_rows = []
+        for zone_name, details in shelf_stoppage_metrics.items():
+            if isinstance(details, dict):
+                shelf_rows.append({
+                    "اسم الرف / المنطقة": zone_name,
+                    "عدد التوقفات (تفاعل)": details.get("total_stoppages_count", "—"),
+                    "متوسط زمن الوقوف (ثانية)": details.get("average_stoppage_duration_seconds", "—")
+                })
+        if shelf_rows:
+            st.dataframe(pd.DataFrame(shelf_rows), use_container_width=True)
+        else:
+            st.info("ℹ️ لا توجد بيانات تفاعل أرفف محفوظة في قاعدة البيانات بعد.")
+    else:
+        st.info("ℹ️ لا توجد بيانات تفاعل أرفف مسجلة بعد.")
 
 # ----------------- TAB 5: AI AD CAMPAIGNS -----------------
 with tab_ad_campaigns:
@@ -496,18 +493,12 @@ with tab_downloads:
                     use_container_width=True
                 )
 
-        scenario_json_data = json.dumps({
-            "video_source": "people-walking (1).mp4",
-            "detector_model": "RFDETRLarge",
-            "tracker": "ByteTrack",
-            "total_in": in_count_val,
-            "total_out": out_count_val,
-            "fps_speed": 0.95
-        }, indent=4)
-        st.download_button(
-            label="⚙️ تحميل تقرير نتائج سيناريو العد (Scenario Metrics JSON)",
-            data=scenario_json_data,
-            file_name="scenario_metrics_results.json",
-            mime="application/json",
-            use_container_width=True
-        )
+        if lc_metrics:
+            scenario_json_data = json.dumps(lc_metrics, indent=4, ensure_ascii=False)
+            st.download_button(
+                label="⚙️ تحميل تقرير نتائج سيناريو العد من PostgreSQL (Scenario Metrics JSON)",
+                data=scenario_json_data,
+                file_name="scenario_metrics_results.json",
+                mime="application/json",
+                use_container_width=True
+            )
