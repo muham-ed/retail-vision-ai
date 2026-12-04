@@ -85,22 +85,35 @@ class VideoProcessor:
                                 old_id, prev_centroids[old_id], vx, vy, timestamp_sec
                             )
 
+                    # Update track bridge & resolve IDs
+                    self.track_bridge.update(
+                        frame_idx=frame_idx,
+                        timestamp_sec=timestamp_sec,
+                        detections_boxes=current_boxes,
+                        detections_ids=current_ids,
+                    )
+                    resolved_ids = np.array(
+                        [self.track_bridge.resolve(tid) for tid in current_ids], dtype=np.int32
+                    )
+                    tracked_detections.tracker_id = resolved_ids
+
                     new_prev_centroids = {}
                     new_prev_vel = {}
-                    for bbox, tid in zip(current_boxes, current_ids):
+                    for bbox, tid in zip(current_boxes, resolved_ids):
+                        tid_int = int(tid)
                         cx = (bbox[0] + bbox[2]) / 2.0
                         cy = (bbox[1] + bbox[3]) / 2.0
-                        new_prev_centroids[tid] = (cx, cy)
-                        if tid in prev_centroids:
-                            px, py = prev_centroids[tid]
+                        new_prev_centroids[tid_int] = (cx, cy)
+                        if tid_int in prev_centroids:
+                            px, py = prev_centroids[tid_int]
                             dt = (1.0 / fps) * frame_skip
-                            new_prev_vel[tid] = ((cx - px) / dt, (cy - py) / dt)
+                            new_prev_vel[tid_int] = ((cx - px) / dt, (cy - py) / dt)
                         else:
-                            new_prev_vel[tid] = (0.0, 0.0)
+                            new_prev_vel[tid_int] = (0.0, 0.0)
 
                     prev_centroids = new_prev_centroids
                     prev_vel = new_prev_vel
-                    prev_active_ids = current_set
+                    prev_active_ids = set(int(t) for t in resolved_ids)
 
                 for scenario in scenarios:
                     try:

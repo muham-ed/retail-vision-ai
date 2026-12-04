@@ -54,11 +54,12 @@ st.markdown("""
 st.title("👁️ Retail Vision AI — Live Telemetry")
 st.caption(f"آخر تحديث: {datetime.now().strftime('%H:%M:%S')}")
 
-# 3. Helper — بدون try/except مخفي
+# 3. Helper — wired with date_filter
 @st.cache_data(ttl=15, show_spinner=False)
-def get_live_scenario_metrics(scenario_name: str, camera_id: str):
+def get_live_scenario_metrics(scenario_name: str, camera_id: str, date_filter=None):
+    d_str = date_filter.isoformat() if date_filter else None
     results = DatabaseManager.fetch_latest_scenario_results(
-        scenario_name=scenario_name, camera_id=camera_id, limit=1
+        scenario_name=scenario_name, camera_id=camera_id, limit=1, date_filter=d_str
     )
     if results and len(results) > 0:
         m_json = results[0].get("metrics_json")
@@ -81,17 +82,19 @@ with st.sidebar:
     st.image("https://img.icons8.com/fluency/96/artificial-intelligence.png", width=70)
     st.markdown("### ⚙️ إدارة التحليل")
 
+    camera_rows = []
     try:
         with get_db_cursor() as cur:
             cur.execute("SELECT camera_id, camera_name FROM cameras ORDER BY camera_id;")
             camera_rows = [dict(r) for r in cur.fetchall()]
-    except Exception:
-        camera_rows = []
+    except Exception as db_err:
+        st.error(f"🚨 **فشل الاتصال بقاعدة البيانات:** {db_err}")
+        st.stop()
 
-    if camera_rows:
-        camera_options = [f"{r['camera_id']}: {r.get('camera_name', '')}" for r in camera_rows]
-    else:
+    if not camera_rows:
         camera_options = ["cam_01: مدخل المتجر الرئيسي", "cam_02: الكاشير", "cam_03: العروض"]
+    else:
+        camera_options = [f"{r['camera_id']}: {r.get('camera_name', '')}" for r in camera_rows]
 
     selected_camera_raw = st.selectbox("📹 الكاميرا النشطة:", camera_options)
     active_camera_id = selected_camera_raw.split(":")[0].strip()
@@ -127,7 +130,7 @@ with tab_video:
         else:
             st.warning("⚠️ لا يوجد فيديو محلل.")
 
-    lc = get_live_scenario_metrics("line_counter", active_camera_id)
+    lc = get_live_scenario_metrics("line_counter", active_camera_id, date_filter)
     in_val = lc.get("total_in") if lc else None
     out_val = lc.get("total_out") if lc else None
 
@@ -145,9 +148,9 @@ with tab_video:
 
 # 8. TAB: Overview
 with tab_overview:
-    conv = get_live_scenario_metrics("cashier_conversion", active_camera_id)
-    dwell = get_live_scenario_metrics("zone_dwell", active_camera_id)
-    wait = get_live_scenario_metrics("queue_wait_time", active_camera_id)
+    conv = get_live_scenario_metrics("cashier_conversion", active_camera_id, date_filter)
+    dwell = get_live_scenario_metrics("zone_dwell", active_camera_id, date_filter)
+    wait = get_live_scenario_metrics("queue_wait_time", active_camera_id, date_filter)
 
     total_in = lc.get("total_in") if lc else None
     conv_rate = conv.get("cashier_conversion_rate_percentage") if conv else None
@@ -173,7 +176,7 @@ with tab_overview:
     c4.markdown(f'<div class="metric-card"><div class="metric-label">انتظار</div><div class="metric-val">{max_wait}</div></div>', unsafe_allow_html=True)
 
     st.markdown("#### 📈 المسارات الأكثر تكراراً (Top Customer Routes)")
-    path = get_live_scenario_metrics("path_analysis", active_camera_id)
+    path = get_live_scenario_metrics("path_analysis", active_camera_id, date_filter)
     if path and "top_customer_routes" in path:
         df = pd.DataFrame(path["top_customer_routes"])
         if not df.empty and "path" in df.columns and "frequency" in df.columns:
@@ -187,7 +190,7 @@ with tab_overview:
         st.info("لا توجد بيانات مسارات.")
 
     st.markdown("#### 🎯 توزيع الأقسام")
-    occ = get_live_scenario_metrics("zone_occupancy", active_camera_id)
+    occ = get_live_scenario_metrics("zone_occupancy", active_camera_id, date_filter)
     if occ and isinstance(occ, dict):
         labels, vals = [], []
         for z, info in occ.items():
@@ -207,7 +210,7 @@ with tab_overview:
 # 9. TAB: Heatmap
 with tab_heatmap:
     st.markdown("### 🔥 الخريطة الحرارية")
-    hm = get_live_scenario_metrics("heatmap", active_camera_id)
+    hm = get_live_scenario_metrics("heatmap", active_camera_id, date_filter)
     if hm and "image_path" in hm and os.path.exists(hm["image_path"]):
         st.image(hm["image_path"], use_container_width=True)
         st.success(f"كثافة قصوى: {hm.get('max_density_intensity', '—')}")
@@ -217,7 +220,7 @@ with tab_heatmap:
 # 10. TAB: Queues
 with tab_queues:
     st.markdown("### ⏱️ الطوابير")
-    ql = get_live_scenario_metrics("queue_length", active_camera_id)
+    ql = get_live_scenario_metrics("queue_length", active_camera_id, date_filter)
     if ql and isinstance(ql, dict):
         names, avgs = [], []
         for q, d in ql.items():
@@ -236,7 +239,7 @@ with tab_queues:
 # 11. TAB: Shelves
 with tab_shelves:
     st.markdown("### 🛒 الأرفف")
-    ss = get_live_scenario_metrics("shelf_stoppage", active_camera_id)
+    ss = get_live_scenario_metrics("shelf_stoppage", active_camera_id, date_filter)
     if ss and isinstance(ss, dict):
         rows = [{"الرف": z, "توقفات": d.get("total_stoppages_count", "—"),
                  "متوسط (ث)": d.get("average_stoppage_duration_seconds", "—")}

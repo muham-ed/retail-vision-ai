@@ -31,13 +31,30 @@ def test_line_counter_empty():
     assert r["hourly_traffic"] == []
 
 
-def test_line_counter_hourly_matches_total(single_person):
+def test_line_counter_hourly_matches_total():
+    """Simulate a person moving across the horizontal entry line at y=360."""
     s = LineCounterScenario()
     _init(s)
-    _feed(s, single_person, frames=100)
+    for i in range(100):
+        y_bottom = 600 - (i * 5)
+        y_top = y_bottom - 200
+        xyxy = np.array([[450, y_top, 550, y_bottom]], dtype=np.float32)
+        det = sv.Detections(
+            xyxy=xyxy,
+            confidence=np.array([0.9], dtype=np.float32),
+            class_id=np.array([1], dtype=np.int32),
+            tracker_id=np.array([42], dtype=np.int32),
+        )
+        s.process_frame(
+            np.zeros((720, 1280, 3), dtype=np.uint8),
+            frame_idx=i,
+            timestamp_sec=i / 25.0,
+            detections=det,
+        )
     r = s.get_final_results()
     hourly_in = sum(x["in"] for x in r["hourly_traffic"])
-    assert hourly_in == r["total_in"], "Hourly sum must equal total_in"
+    assert hourly_in == r["total_in"], f"hourly sum ({hourly_in}) != total_in ({r['total_in']})"
+    assert r["total_in"] + r["total_out"] > 0, "Person should have crossed the line"
 
 
 def test_zone_dwell_empty():

@@ -98,12 +98,13 @@ class DatabaseManager:
     @staticmethod
     def complete_task(task_id: str) -> None:
         """
-        Marks a video task as COMPLETED.
+        Marks a video task as COMPLETED and clears previous error messages.
         """
         query = """
             UPDATE video_tasks
             SET status = 'COMPLETED',
-                completed_at = NOW()
+                completed_at = NOW(),
+                error_message = NULL
             WHERE task_id = %s;
         """
         with get_db_cursor() as cursor:
@@ -162,9 +163,14 @@ class DatabaseManager:
         logger.info(f"Saved all scenario results for task [{task_id}] in a single transaction.")
 
     @staticmethod
-    def fetch_latest_scenario_results(scenario_name: str, camera_id: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
+    def fetch_latest_scenario_results(
+        scenario_name: str,
+        camera_id: Optional[str] = None,
+        limit: int = 100,
+        date_filter: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
         """
-        Fetches the latest scenario output results ordered by task completion timestamp.
+        Fetches the latest scenario output results ordered by task completion timestamp, optionally filtered by date.
         """
         query = """
             SELECT sr.*, vt.completed_at
@@ -172,10 +178,13 @@ class DatabaseManager:
             JOIN video_tasks vt ON vt.task_id = sr.task_id
             WHERE sr.scenario_name = %s
         """
-        params = [scenario_name]
+        params: list = [scenario_name]
         if camera_id:
             query += " AND sr.camera_id = %s"
             params.append(camera_id)
+        if date_filter:
+            query += " AND DATE(vt.completed_at) = %s"
+            params.append(date_filter)
         query += " ORDER BY COALESCE(vt.completed_at, vt.started_at, sr.timestamp) DESC LIMIT %s;"
         params.append(limit)
 

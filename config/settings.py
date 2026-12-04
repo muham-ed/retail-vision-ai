@@ -23,8 +23,9 @@ class Settings(BaseSettings):
     POSTGRES_USER: str = Field(
         default_factory=lambda: os.getenv("POSTGRES_USER", "postgres")
     )
+    # SECURITY: no "postgres" fallback. Empty default forces explicit config.
     POSTGRES_PASSWORD: str = Field(
-        default_factory=lambda: os.getenv("POSTGRES_PASSWORD", "postgres")
+        default_factory=lambda: os.getenv("POSTGRES_PASSWORD", "")
     )
 
     @property
@@ -72,3 +73,10 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# Fail-fast: refuse to start without an explicit password
+if not settings.POSTGRES_PASSWORD:
+    raise RuntimeError(
+        "POSTGRES_PASSWORD is not set. Create a .env file or export it as an "
+        "environment variable. The old 'postgres' default is no longer accepted."
+    )
