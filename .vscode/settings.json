@@ -1,0 +1,24 @@
+{
+    "cSpell.words": [
+        "طابور",
+        "الكاشير",
+        "الكاميرات",
+        "تسجيلات",
+        "برنامج",
+        "تحليل",
+        "rfdetr",
+        "supervision",
+        "bytetrack",
+        "ultralytics"
+    ],
+    "python.analysis.extraPaths": [
+        "${workspaceFolder}"
+    ],
+    "python.analysis.diagnosticSeverityOverrides": {
+        "reportMissingImports": "warning"
+    },
+    "python.linting.flake8Args": [
+        "--max-line-length=100",
+        "--ignore=E501,F401"
+    ]
+}

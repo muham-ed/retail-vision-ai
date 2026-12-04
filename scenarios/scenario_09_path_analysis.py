@@ -41,21 +41,28 @@ class PathAnalysisScenario(BaseScenario):
             poly_np = np.array(z["polygon"], dtype=np.int32)
             self.zones[z["name"]] = sv.PolygonZone(polygon=poly_np)
 
-    def process_frame(self, frame: np.ndarray, frame_idx: int, timestamp_sec: float, detections: sv.Detections) -> None:
+    def process_frame(self, frame: np.ndarray, frame_idx: int,
+                      timestamp_sec: float, detections: sv.Detections) -> None:
         if detections.tracker_id is None or len(detections) == 0:
             return
 
+        # Collect all zones each tracker_id is in during THIS frame
+        tid_to_zones: Dict[int, List[str]] = {}
         for z_name, zone in self.zones.items():
             inside_mask = zone.trigger(detections=detections)
-            inside_ids = detections.tracker_id[inside_mask]
+            for tid in detections.tracker_id[inside_mask]:
+                tid_to_zones.setdefault(int(tid), []).append(z_name)
 
-            for tid in inside_ids:
+        # Sort zones by configured order
+        zone_order = {name: idx for idx, name in enumerate(self.zones.keys())}
+
+        for tid, zs in tid_to_zones.items():
+            zs.sort(key=lambda z: zone_order.get(z, 999))
+            for z_name in zs:
                 if tid not in self.person_paths:
                     self.person_paths[tid] = [z_name]
-                else:
-                    # Append zone if it's different from the last visited zone (avoid duplicate consecutive frames)
-                    if self.person_paths[tid][-1] != z_name:
-                        self.person_paths[tid].append(z_name)
+                elif self.person_paths[tid][-1] != z_name:
+                    self.person_paths[tid].append(z_name)
 
     def get_final_results(self) -> Dict[str, Any]:
         path_strings = []

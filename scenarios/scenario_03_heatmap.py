@@ -1,5 +1,5 @@
 import os
-import time
+import uuid
 import cv2
 import numpy as np
 import supervision as sv
@@ -8,19 +8,22 @@ from config.settings import settings
 from scenarios.base_scenario import BaseScenario
 from scenarios.registry import ScenarioRegistry
 
+
 @ScenarioRegistry.register
 class HeatmapScenario(BaseScenario):
     """
     Scenario 3: Heatmap Generation
     Accumulates customer spatial foot-traffic density across video duration,
-    renders and saves a JPEG heatmap overlay image to outputs/heatmaps/heatmap_{timestamp}.jpg.
+    renders and saves a JPEG heatmap overlay image with unique UUID filename.
     """
 
     @property
     def scenario_name(self) -> str:
         return "heatmap"
 
-    def initialize(self, camera_config: Dict[str, Any], fps: float, width: int, height: int) -> None:
+    def initialize(
+        self, camera_config: Dict[str, Any], fps: float, width: int, height: int
+    ) -> None:
         self.width = width
         self.height = height
         self.scale = 4
@@ -28,7 +31,13 @@ class HeatmapScenario(BaseScenario):
         self.grid_h = height // self.scale
         self.accumulator = np.zeros((self.grid_h, self.grid_w), dtype=np.float32)
 
-    def process_frame(self, frame: np.ndarray, frame_idx: int, timestamp_sec: float, detections: sv.Detections) -> None:
+    def process_frame(
+        self,
+        frame: np.ndarray,
+        frame_idx: int,
+        timestamp_sec: float,
+        detections: sv.Detections,
+    ) -> None:
         if len(detections) == 0:
             return
 
@@ -43,25 +52,24 @@ class HeatmapScenario(BaseScenario):
         os.makedirs(settings.HEATMAPS_DIR, exist_ok=True)
 
         if self.accumulator.max() > 0:
-            norm = (self.accumulator / self.accumulator.max() * 255.0).astype(np.uint8)
+            norm = (self.accumulator / self.accumulator.max() * 255.0).astype(
+                np.uint8
+            )
         else:
             norm = self.accumulator.astype(np.uint8)
 
-        # Resize to original resolution and apply Gaussian blur
-        resized = cv2.resize(norm, (self.width, self.height), interpolation=cv2.INTER_CUBIC)
+        resized = cv2.resize(
+            norm, (self.width, self.height), interpolation=cv2.INTER_CUBIC
+        )
         blurred = cv2.GaussianBlur(resized, (31, 31), 0)
         color_heatmap = cv2.applyColorMap(blurred, cv2.COLORMAP_JET)
 
-        output_filename = f"heatmap_output_{int(time.time())}.jpg"
+        output_filename = f"heatmap_{uuid.uuid4().hex[:8]}.jpg"
         output_path = os.path.join(settings.HEATMAPS_DIR, output_filename)
         cv2.imwrite(output_path, color_heatmap)
-
-        # Also save default heatmap_output.jpg for easy quick-preview access
-        default_path = os.path.join(settings.HEATMAPS_DIR, "heatmap_output.jpg")
-        cv2.imwrite(default_path, color_heatmap)
 
         return {
             "image_path": output_path,
             "max_density_intensity": float(self.accumulator.max()),
-            "total_footsteps_logged": float(self.accumulator.sum())
+            "total_footsteps_logged": float(self.accumulator.sum()),
         }

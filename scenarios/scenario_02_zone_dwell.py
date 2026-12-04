@@ -1,6 +1,6 @@
 import numpy as np
 import supervision as sv
-from typing import Dict, Any, List
+from typing import Dict, Any
 from scenarios.base_scenario import BaseScenario
 from scenarios.registry import ScenarioRegistry
 
