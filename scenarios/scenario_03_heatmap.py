@@ -1,4 +1,5 @@
 import os
+import time
 import cv2
 import numpy as np
 import supervision as sv
@@ -12,7 +13,7 @@ class HeatmapScenario(BaseScenario):
     """
     Scenario 3: Heatmap Generation
     Accumulates customer spatial foot-traffic density across video duration,
-    renders and saves a JPEG heatmap overlay image to outputs/heatmaps/{task_id}_heatmap.jpg.
+    renders and saves a JPEG heatmap overlay image to outputs/heatmaps/heatmap_{timestamp}.jpg.
     """
 
     @property
@@ -22,7 +23,6 @@ class HeatmapScenario(BaseScenario):
     def initialize(self, camera_config: Dict[str, Any], fps: float, width: int, height: int) -> None:
         self.width = width
         self.height = height
-        self.task_id = "default"
         self.scale = 4
         self.grid_w = width // self.scale
         self.grid_h = height // self.scale
@@ -52,9 +52,13 @@ class HeatmapScenario(BaseScenario):
         blurred = cv2.GaussianBlur(resized, (31, 31), 0)
         color_heatmap = cv2.applyColorMap(blurred, cv2.COLORMAP_JET)
 
-        output_filename = f"heatmap_output.jpg"
+        output_filename = f"heatmap_output_{int(time.time())}.jpg"
         output_path = os.path.join(settings.HEATMAPS_DIR, output_filename)
         cv2.imwrite(output_path, color_heatmap)
+
+        # Also save default heatmap_output.jpg for easy quick-preview access
+        default_path = os.path.join(settings.HEATMAPS_DIR, "heatmap_output.jpg")
+        cv2.imwrite(default_path, color_heatmap)
 
         return {
             "image_path": output_path,

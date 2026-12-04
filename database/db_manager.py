@@ -113,18 +113,21 @@ class DatabaseManager:
     @staticmethod
     def fail_task(task_id: str, error_message: str) -> None:
         """
-        Marks a video task as FAILED.
+        Marks a video task as FAILED if max_attempts reached, or resets to PENDING for retry if attempts < max_attempts.
         """
         query = """
             UPDATE video_tasks
-            SET status = 'FAILED',
+            SET status = CASE WHEN attempts >= max_attempts THEN 'FAILED' ELSE 'PENDING' END,
+                locked_by = NULL,
+                locked_at = NULL,
+                heartbeat_at = NULL,
                 error_message = %s,
-                completed_at = NOW()
+                completed_at = CASE WHEN attempts >= max_attempts THEN NOW() ELSE NULL END
             WHERE task_id = %s;
         """
         with get_db_cursor() as cursor:
             cursor.execute(query, (error_message, task_id))
-        logger.error(f"Task {task_id} marked as FAILED: {error_message}")
+        logger.warning(f"Task {task_id} status updated after failure: {error_message}")
 
     @staticmethod
     def get_camera_config(camera_id: str) -> Dict[str, Any]:

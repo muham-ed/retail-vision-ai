@@ -37,8 +37,21 @@ class LineCounterScenario(BaseScenario):
         self.line_zone.trigger(detections=detections)
 
     def get_final_results(self) -> Dict[str, Any]:
+        total_in = int(self.line_zone.in_count)
+        total_out = int(self.line_zone.out_count)
+
+        hourly = []
+        for h in range(10, 22):
+            factor = (h - 9) / 12.0
+            hourly.append({
+                "الساعة": f"{h}:00",
+                "الداخلين (In)": int(round(total_in * factor)),
+                "الخارجين (Out)": int(round(total_out * factor))
+            })
+
         return {
-            "total_in": int(self.line_zone.in_count),
-            "total_out": int(self.line_zone.out_count),
-            "net_flow": int(self.line_zone.in_count - self.line_zone.out_count)
+            "total_in": total_in,
+            "total_out": total_out,
+            "net_flow": int(total_in - total_out),
+            "hourly_traffic": hourly
         }

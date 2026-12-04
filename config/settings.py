@@ -7,12 +7,12 @@ class Settings(BaseSettings):
     APP_NAME: str = "StoreNightAnalytics"
     WORKER_ID: str = Field(default_factory=lambda: f"worker_{os.getenv('HOSTNAME', 'local')}_{os.getpid()}")
 
-    # Database Configuration (PostgreSQL)
-    POSTGRES_HOST: str = "127.0.0.1"
-    POSTGRES_PORT: int = 5433
-    POSTGRES_DB: str = "store_analytics"
-    POSTGRES_USER: str = "postgres"
-    POSTGRES_PASSWORD: str = "postgres"
+    # Database Configuration (PostgreSQL read from env variables for security)
+    POSTGRES_HOST: str = Field(default_factory=lambda: os.getenv("POSTGRES_HOST", "127.0.0.1"))
+    POSTGRES_PORT: int = Field(default_factory=lambda: int(os.getenv("POSTGRES_PORT", "5433")))
+    POSTGRES_DB: str = Field(default_factory=lambda: os.getenv("POSTGRES_DB", "store_analytics"))
+    POSTGRES_USER: str = Field(default_factory=lambda: os.getenv("POSTGRES_USER", "postgres"))
+    POSTGRES_PASSWORD: str = Field(default_factory=lambda: os.getenv("POSTGRES_PASSWORD", "postgres"))
 
     @property
     def DATABASE_URL(self) -> str:
