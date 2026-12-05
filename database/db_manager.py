@@ -154,8 +154,7 @@ class DatabaseManager:
             VALUES (%s, %s, %s, %s)
             ON CONFLICT (task_id, scenario_name)
             DO UPDATE SET
-                metrics_json = EXCLUDED.metrics_json,
-                timestamp = CURRENT_TIMESTAMP;
+                metrics_json = EXCLUDED.metrics_json;
         """
         with get_db_cursor() as cursor:
             for scenario_name, metrics in results_dict.items():
