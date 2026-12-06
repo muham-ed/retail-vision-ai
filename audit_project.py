@@ -18,6 +18,7 @@ CRITICAL_FILES = [
     "dashboard.py",
     "generate_invoice.py",
     "manage_license.py",
+    "live_demo_simulator.py",
     # Core Modules
     "core/license_manager.py",
     "core/detector.py",
@@ -25,6 +26,8 @@ CRITICAL_FILES = [
     "core/worker.py",
     "core/video_processor.py",
     "core/rtsp_stream_worker.py",
+    "core/notification_manager.py",
+    "core/report_exporter.py",
     # Configuration & Database
     "config/settings.py",
     "config/database.py",
