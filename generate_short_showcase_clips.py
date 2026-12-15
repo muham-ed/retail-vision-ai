@@ -15,7 +15,6 @@ import imageio_ffmpeg
 
 def load_frames(path: str, size=(1280, 720)) -> list[np.ndarray]:
     if not os.path.exists(path):
-        # Fallback synthetic frames
         frames = []
         for _ in range(100):
             img = np.zeros((720, 1280, 3), dtype=np.uint8)
@@ -40,25 +39,20 @@ def draw_hud_banner(img: np.ndarray, tag: str, title: str, subtitle: str, accent
     out = img.copy()
     h, w = out.shape[:2]
 
-    # Top dark translucent bar
     overlay = out.copy()
     bar_color = (25, 25, 185) if alert else (25, 20, 15)
     cv2.rectangle(overlay, (0, 0), (w, 86), bar_color, -1)
     cv2.addWeighted(overlay, 0.82, out, 0.18, 0, out)
 
-    # Bottom accent line
     cv2.line(out, (0, 86), (w, 86), accent_bgr, 3)
 
-    # Tag badge
     badge_color = (30, 30, 220) if alert else accent_bgr
     cv2.rectangle(out, (20, 16), (280, 68), badge_color, -1)
     cv2.putText(out, tag, (30, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.68, (255, 255, 255), 2, cv2.LINE_AA)
 
-    # Title & Subtitle
     cv2.putText(out, title, (300, 42), cv2.FONT_HERSHEY_SIMPLEX, 0.80, (255, 255, 255), 2, cv2.LINE_AA)
     cv2.putText(out, subtitle, (300, 72), cv2.FONT_HERSHEY_SIMPLEX, 0.54, (220, 235, 255), 1, cv2.LINE_AA)
 
-    # Watermark
     cv2.rectangle(out, (20, h - 48), (440, h - 14), (15, 15, 15), -1)
     cv2.putText(out, "Retail Vision AI | 100% Offline - Zero Face ID", (32, h - 24), cv2.FONT_HERSHEY_SIMPLEX, 0.54, (255, 255, 255), 1, cv2.LINE_AA)
     return out
@@ -83,7 +77,6 @@ def encode_video(temp_avi: str, final_mp4: str):
 
 
 def generate_clip_01_employee_absence(frames: list[np.ndarray], output_path: str):
-    """Clip 1: Employee Absence Alert (15s = 375 frames)."""
     W, H = 1280, 720
     fps = 25.0
     n = len(frames)
@@ -94,7 +87,7 @@ def generate_clip_01_employee_absence(frames: list[np.ndarray], output_path: str
 
     for i in range(375):
         f = frames[i % n].copy()
-        is_absent = (i >= 125)  # absent after 5 seconds
+        is_absent = (i >= 125)
 
         zone_color = (0, 0, 255) if is_absent else (0, 220, 100)
         overlay = f.copy()
@@ -109,13 +102,13 @@ def generate_clip_01_employee_absence(frames: list[np.ndarray], output_path: str
         if is_absent and (i // 8) % 2 == 0:
             cv2.rectangle(f, (220, 560), (1060, 640), (0, 0, 220), -1)
             cv2.rectangle(f, (220, 560), (1060, 640), (255, 255, 255), 2)
-            cv2.putText(f, "🚨 ALERT: CASHIER DESK VACANT! NOTIFICATION SENT TO MANAGER",
+            cv2.putText(f, "ALERT: CASHIER DESK VACANT! NOTIFICATION SENT TO MANAGER",
                         (240, 610), cv2.FONT_HERSHEY_SIMPLEX, 0.68, (255, 255, 255), 2, cv2.LINE_AA)
 
         out_frame = draw_hud_banner(
             f,
             "FEATURE 01/03",
-            "Employee Absence Alert / مراقبة غياب الموظف",
+            "Employee Absence Alert",
             "Instant alert sent to manager when service counter is vacant > 3 minutes",
             accent_bgr=(0, 0, 255) if is_absent else (0, 220, 100),
             alert=is_absent
@@ -128,7 +121,6 @@ def generate_clip_01_employee_absence(frames: list[np.ndarray], output_path: str
 
 
 def generate_clip_02_shelf_engagement(frames: list[np.ndarray], output_path: str):
-    """Clip 2: Shelf Engagement & Stoppage > 3s (15s = 375 frames)."""
     W, H = 1280, 720
     fps = 25.0
     n = len(frames)
@@ -158,7 +150,7 @@ def generate_clip_02_shelf_engagement(frames: list[np.ndarray], output_path: str
         out_frame = draw_hud_banner(
             f,
             "FEATURE 02/03",
-            "Shelf Engagement Analytics / قياس جاذبية الرفوف",
+            "Shelf Engagement Analytics",
             "Measures customer dwell time in front of promo displays (>3s threshold)",
             accent_bgr=(0, 215, 255)
         )
@@ -170,7 +162,6 @@ def generate_clip_02_shelf_engagement(frames: list[np.ndarray], output_path: str
 
 
 def generate_clip_03_heatmap(frames: list[np.ndarray], output_path: str):
-    """Clip 3: Animated Heatmap Hot vs Dead Zones (15s = 375 frames)."""
     W, H = 1280, 720
     fps = 25.0
     n = len(frames)
@@ -193,7 +184,6 @@ def generate_clip_03_heatmap(frames: list[np.ndarray], output_path: str):
         alpha = min(0.55, 0.10 + (i / 150.0) * 0.45)
         blended = cv2.addWeighted(base, 1.0 - alpha, heat_color, alpha, 0)
 
-        # Callouts
         cv2.rectangle(blended, (240, 350), (500, 520), (0, 255, 255), 2)
         cv2.putText(blended, "HOT ZONE (68% Traffic)", (248, 340), cv2.FONT_HERSHEY_SIMPLEX, 0.65, (0, 255, 255), 2, cv2.LINE_AA)
 
@@ -203,7 +193,7 @@ def generate_clip_03_heatmap(frames: list[np.ndarray], output_path: str):
         out_frame = draw_hud_banner(
             blended,
             "FEATURE 03/03",
-            "Spatial Heatmap & Dead Zone Analysis / الخريطة الحرارية",
+            "Spatial Heatmap & Dead Zone Analysis",
             "Pinpoints high-footfall hot zones and low-engagement dead zones",
             accent_bgr=(0, 140, 255)
         )
