@@ -1,11 +1,14 @@
 """
 RetailVisionAI — Integrated Scenario 4 (Queue Length) & Scenario 5 (Queue Wait Time) Analyzer.
 Runs real RF-DETR detection + ByteTrack tracking on video 14936143 to measure queue length and customer wait times.
+Encodes output to H.264 (yuv420p) for 100% Windows Media Player & WhatsApp compatibility.
 """
 
 import os
+import subprocess
 import cv2
 import numpy as np
+import imageio_ffmpeg
 import supervision as sv
 from scenarios.scenario_04_queue_length import QueueLengthScenario
 from scenarios.scenario_05_queue_wait_time import QueueWaitTimeScenario
@@ -37,7 +40,6 @@ def main():
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
-    # Define Queue Zone (Express Counter Zone)
     queue_polygon = [
         [int(width * 0.45), int(height * 0.20)],
         [int(width * 0.95), int(height * 0.20)],
@@ -72,12 +74,13 @@ def main():
     )
 
     os.makedirs(os.path.dirname(output_path) or "outputs", exist_ok=True)
-    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-    out = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
+    temp_avi = output_path.replace(".mp4", "_temp.avi")
+    fourcc = cv2.VideoWriter_fourcc(*"MJPG")
+    out = cv2.VideoWriter(temp_avi, fourcc, fps, (width, height))
 
     frame_idx = 0
     frame_skip = 2
-    print("Processing frames with Scenario 4 & 5 (optimized with frame_skip)...")
+    print("Processing frames with Scenario 4 & 5 (optimized H.264 pipeline)...")
 
     try:
         while cap.isOpened():
@@ -91,11 +94,9 @@ def main():
 
             timestamp_sec = frame_idx / fps
 
-            # Detect & Track
             detections = detector.detect(frame)
             tracked_detections = tracker.update(detections)
 
-            # Process Scenarios
             scenario_queue_length.process_frame(frame, frame_idx, timestamp_sec, tracked_detections)
             scenario_queue_wait.process_frame(frame, frame_idx, timestamp_sec, tracked_detections)
 
@@ -125,7 +126,26 @@ def main():
         cap.release()
         out.release()
 
-    print(f"Processing complete! Annotated Video: {output_path}")
+    # Encode with FFmpeg H.264 (yuv420p) for 100% Windows Media Player compatibility
+    print("Encoding output video to H.264 MP4 (yuv420p) for Windows Media Player compatibility...")
+    ff = imageio_ffmpeg.get_ffmpeg_exe()
+    cmd = [
+        ff, "-y",
+        "-i", temp_avi,
+        "-c:v", "libx264",
+        "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
+        "-crf", "24",
+        output_path,
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"FFmpeg encoding failed: {res.stderr[-500:]}")
+    if os.path.exists(temp_avi):
+        os.remove(temp_avi)
+
+    size_mb = os.path.getsize(output_path) / (1024 * 1024)
+    print(f"SUCCESS! Fully Compatible Video Saved: {output_path} ({size_mb:.2f} MB)")
 
     results_length = scenario_queue_length.get_final_results()
     results_wait = scenario_queue_wait.get_final_results()
@@ -142,8 +162,6 @@ def main():
             print(f"   - Maximum Queue Length: {metrics.get('maximum_queue_length', 0)} persons")
             print(f"   - 90th Percentile Length: {metrics.get('90th_percentile_queue_length', 0):.2f} persons")
             print(f"   - Total Samples (Frames): {metrics.get('samples_count', 0)}")
-    else:
-        print("   No queue length recorded.")
 
     print("\n🔹 Scenario 5: Queue Wait Time Metrics:")
     if results_wait:
@@ -153,8 +171,6 @@ def main():
             print(f"   - Maximum Wait Time: {metrics.get('maximum_wait_time_seconds', 0):.2f} sec")
             print(f"   - Minimum Wait Time: {metrics.get('minimum_wait_time_seconds', 0):.2f} sec")
             print(f"   - Total Customers Served: {metrics.get('total_customers_served', 0)}")
-    else:
-        print("   No customer wait times recorded.")
 
     print("=" * 60)
 

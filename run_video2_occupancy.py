@@ -1,11 +1,11 @@
 """
 RetailVisionAI — Integrated Scenario 1 (Line Counter) & Scenario 7 (Zone Occupancy)
 Video 2: videos/15532413_3840_2160_30fps.mp4
-Zones:
-  1. Cashier_Staff_Zone  — foreground staff area (yellow shirts)
-  2. Aisle_Traffic_Zone  — background customer aisle
-  3. Aisle_Entry_Line    — horizontal line for directional counting
-Output: outputs/video2_occupancy_result.mp4  (H.264 / yuv420p — WMP compatible)
+Zones (REVISED):
+  1. Cashier_Staff_Zone  — foreground center/right (shifted right & up to cover cashiers)
+  2. Aisle_Traffic_Zone  — background aisle (extended down to include feet)
+  3. Aisle_Entry_Line    — VERTICAL line for left-right traffic counting
+Output: outputs/video2_occupancy_result.mp4  (H.264 / yuv420p)
 """
 
 import os
@@ -21,35 +21,33 @@ from scenarios.scenario_07_zone_occupancy import ZoneOccupancyScenario
 from core.detector import RFDetrDetector
 from core.tracker import SupervisionTracker
 
-
 VIDEO_PATH   = "videos/15532413_3840_2160_30fps.mp4"
 OUTPUT_PATH  = "outputs/video2_occupancy_result.mp4"
 PREVIEW_PATH = "outputs/video2_zones_preview.jpg"
 
-RESIZE_SCALE = 0.5   # 4K → 1080p for speed (set 1.0 for full 4K)
-FRAME_SKIP   = 3     # analyse 1 of every 3 frames
+RESIZE_SCALE = 0.5
+FRAME_SKIP   = 3
 
 
 def get_zones(w, h):
-    """Return zone polygons + entry line scaled to (w, h)."""
-    # Cashier staff zone: bottom-left/center foreground
-    cashier = [
-        [int(w * 0.05), int(h * 0.50)],
-        [int(w * 0.50), int(h * 0.50)],
-        [int(w * 0.50), int(h * 0.98)],
-        [int(w * 0.05), int(h * 0.98)],
-    ]
-    # Aisle traffic zone: upper background
+    # Aisle: background (top) — extended down to 0.60 to include feet
     aisle = [
-        [int(w * 0.30), int(h * 0.05)],
-        [int(w * 0.98), int(h * 0.05)],
-        [int(w * 0.98), int(h * 0.50)],
-        [int(w * 0.30), int(h * 0.50)],
+        [int(w * 0.20), int(h * 0.03)],
+        [int(w * 0.98), int(h * 0.03)],
+        [int(w * 0.98), int(h * 0.60)],
+        [int(w * 0.20), int(h * 0.60)],
     ]
-    # Entry line across the aisle
+    # Cashier: foreground center/right — shifted right & up to cover cashiers
+    cashier = [
+        [int(w * 0.38), int(h * 0.60)],
+        [int(w * 0.98), int(h * 0.60)],
+        [int(w * 0.98), int(h * 0.97)],
+        [int(w * 0.38), int(h * 0.97)],
+    ]
+    # VERTICAL line across the aisle for left-right traffic
     line = [
-        [int(w * 0.30), int(h * 0.28)],
-        [int(w * 0.98), int(h * 0.28)],
+        [int(w * 0.60), int(h * 0.03)],
+        [int(w * 0.60), int(h * 0.58)],
     ]
     return cashier, aisle, line
 
@@ -57,15 +55,21 @@ def get_zones(w, h):
 def draw_zones(frame, cashier, aisle, line):
     out = frame.copy()
     cv2.polylines(out, [np.array(cashier, np.int32)], True, (0, 255, 255), 3)
-    cv2.putText(out, "Cashier_Staff_Zone", (cashier[0][0] + 10, cashier[0][1] + 30),
+    cv2.putText(out, "Cashier_Staff_Zone", (cashier[0][0] + 10, cashier[0][1] - 10),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
     cv2.polylines(out, [np.array(aisle, np.int32)], True, (255, 255, 0), 3)
     cv2.putText(out, "Aisle_Traffic_Zone", (aisle[0][0] + 10, aisle[0][1] + 30),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 0), 2)
     cv2.line(out, tuple(line[0]), tuple(line[1]), (0, 255, 0), 3)
-    cv2.putText(out, "Aisle_Entry_Line", (line[0][0] + 10, line[0][1] - 10),
+    cv2.putText(out, "Aisle_Entry_Line", (line[0][0] + 10, line[0][1] + 30),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
     return out
+
+
+def count_in_zone(zone_obj, detections):
+    if detections is None or len(detections) == 0:
+        return 0
+    return int(zone_obj.trigger(detections=detections).sum())
 
 
 def main():
@@ -100,7 +104,8 @@ def main():
         os.makedirs(os.path.dirname(PREVIEW_PATH) or "outputs", exist_ok=True)
         cv2.imwrite(PREVIEW_PATH, draw_zones(frame, cashier, aisle, line))
         print(f"Preview saved: {PREVIEW_PATH}")
-        print("Open it, verify zones, then re-run without --preview.")
+        print("Open it, verify zones cover cashiers (yellow) and aisle feet (cyan),")
+        print("and the vertical green line crosses the aisle. Then re-run without --preview.")
         return
 
     # ---------- FULL ANALYSIS ----------
@@ -119,23 +124,29 @@ def main():
         ],
         "entry_line": {
             "start": line[0],
-            "end": line[1]
+            "end": line[1],
         },
     }
 
     scenario_line.initialize(camera_config, fps, eff_w, eff_h)
     scenario_occupancy.initialize(camera_config, fps, eff_w, eff_h)
 
-    # Supervision annotators
     box_ann   = sv.BoxAnnotator(thickness=2)
     label_ann = sv.LabelAnnotator(text_scale=0.7, text_thickness=2)
 
-    cashier_zone_obj = sv.PolygonZone(polygon=np.array(cashier, np.int32))
+    # Explicit BOTTOM_CENTER anchor = feet
+    cashier_zone_obj = sv.PolygonZone(
+        polygon=np.array(cashier, np.int32),
+        triggering_anchors=(sv.Position.BOTTOM_CENTER,)
+    )
     cashier_ann = sv.PolygonZoneAnnotator(
         zone=cashier_zone_obj, color=sv.Color.YELLOW,
         thickness=3, text_thickness=2, text_scale=0.8
     )
-    aisle_zone_obj = sv.PolygonZone(polygon=np.array(aisle, np.int32))
+    aisle_zone_obj = sv.PolygonZone(
+        polygon=np.array(aisle, np.int32),
+        triggering_anchors=(sv.Position.BOTTOM_CENTER,)
+    )
     aisle_ann = sv.PolygonZoneAnnotator(
         zone=aisle_zone_obj, color=sv.Color.from_hex("#00FFFF"),
         thickness=3, text_thickness=2, text_scale=0.8
@@ -175,13 +186,23 @@ def main():
             ann = cashier_ann.annotate(scene=ann)
             ann = aisle_ann.annotate(scene=ann)
             cv2.line(ann, tuple(line[0]), tuple(line[1]), (0, 255, 0), 3)
-            cv2.putText(ann, "Aisle_Entry_Line", (line[0][0] + 10, line[0][1] - 10),
+            cv2.putText(ann, "Aisle_Entry_Line", (line[0][0] + 10, line[0][1] + 30),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 0), 2)
 
             if len(tracked) > 0 and tracked.tracker_id is not None:
                 labels = [f"ID #{tid}" for tid in tracked.tracker_id]
                 ann = box_ann.annotate(scene=ann, detections=tracked)
                 ann = label_ann.annotate(scene=ann, detections=tracked, labels=labels)
+
+            # Live counts per zone
+            c_count = count_in_zone(cashier_zone_obj, tracked)
+            a_count = count_in_zone(aisle_zone_obj, tracked)
+            cv2.putText(ann, f"Cashier_Staff_Zone: {c_count} persons",
+                        (cashier[0][0] + 10, cashier[0][1] - 40),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 255), 2)
+            cv2.putText(ann, f"Aisle_Traffic_Zone: {a_count} persons",
+                        (aisle[0][0] + 10, aisle[0][1] + 70),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 0), 2)
 
             cv2.putText(
                 ann,
@@ -192,7 +213,7 @@ def main():
             writer.write(ann)
 
             if analysed % 20 == 0:
-                print(f"   analysed {analysed} frames (video frame {frame_idx}/{total_frames})...")
+                print(f"   analysed {analysed} (frame {frame_idx}/{total_frames}) | cashier={c_count} aisle={a_count}")
     finally:
         cap.release()
         writer.release()
@@ -210,7 +231,6 @@ def main():
     size_mb = os.path.getsize(OUTPUT_PATH) / (1024 * 1024)
     print(f"SUCCESS! Video saved: {OUTPUT_PATH} ({size_mb:.2f} MB)")
 
-    # ---------- RESULTS ----------
     print("\n" + "=" * 60)
     print("RETAIL VISION AI — VIDEO 2 RESULTS (SCENARIO 1 & 7)")
     print("=" * 60)
@@ -222,6 +242,8 @@ def main():
     if res_line:
         for k, v in res_line.items():
             print(f"   {k}: {v}")
+    else:
+        print("   WARNING: no line counter results.")
 
     print("\nScenario 7 — Zone Occupancy:")
     if res_occ:
@@ -229,6 +251,8 @@ def main():
             print(f"   Zone: {z}")
             for k, v in m.items():
                 print(f"      {k}: {v}")
+    else:
+        print("   WARNING: no occupancy results — check config key (expected 'occupancy_zones').")
     print("=" * 60)
 
 
