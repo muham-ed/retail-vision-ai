@@ -1,10 +1,10 @@
-كمل
 """
 RetailVisionAI — Scenario 10 (Cashier Conversion / Active Checkout Monitoring)
 Video 4: videos/16698834_1920_1080_60fps.mp4
-Zones:
-  1. Cashier_POS_Zone        (right: x 0.55-0.99, y 0.05-0.98)
-  2. Customer_Checkout_Zone  (left:  x 0.02-0.45, y 0.05-0.98)
+Zones (REVISED):
+  1. Cashier_POS_Zone        (right: x 0.45-0.99, y 0.05-1.00)
+  2. Customer_Checkout_Zone  (left:  x 0.00-0.45, y 0.05-1.00)
+Anchor: CENTER + BOTTOM_CENTER for cashier (may be blocked behind counter)
 Output: outputs/video4_checkout_result.mp4  (H.264 / yuv420p)
 """
 
@@ -29,16 +29,16 @@ FRAME_SKIP = 5
 
 def get_zones(w, h):
     cashier_pos = [
-        [int(w * 0.55), int(h * 0.05)],
+        [int(w * 0.45), int(h * 0.05)],
         [int(w * 0.99), int(h * 0.05)],
-        [int(w * 0.99), int(h * 0.98)],
-        [int(w * 0.55), int(h * 0.98)],
+        [int(w * 0.99), int(h * 1.00)],
+        [int(w * 0.45), int(h * 1.00)],
     ]
     customer_zone = [
-        [int(w * 0.02), int(h * 0.05)],
+        [int(w * 0.00), int(h * 0.05)],
         [int(w * 0.45), int(h * 0.05)],
-        [int(w * 0.45), int(h * 0.98)],
-        [int(w * 0.02), int(h * 0.98)],
+        [int(w * 0.45), int(h * 1.00)],
+        [int(w * 0.00), int(h * 1.00)],
     ]
     return cashier_pos, customer_zone
 
@@ -103,7 +103,6 @@ def main():
     print("Initializing Scenario 10 (Cashier Conversion)...")
     scenario = CashierConversionScenario()
 
-    # Defensive config: include multiple possible key names
     camera_config = {
         "cashier_zones": [
             {"name": "Cashier_POS_Zone", "polygon": cashier_pos},
@@ -131,9 +130,10 @@ def main():
     box_ann   = sv.BoxAnnotator(thickness=2)
     label_ann = sv.LabelAnnotator(text_scale=0.7, text_thickness=2)
 
+    # Cashier anchor: CENTER + BOTTOM_CENTER (cashier may be blocked behind counter)
     cashier_obj = sv.PolygonZone(
         polygon=np.array(cashier_pos, np.int32),
-        triggering_anchors=(sv.Position.BOTTOM_CENTER,)
+        triggering_anchors=(sv.Position.CENTER, sv.Position.BOTTOM_CENTER)
     )
     cashier_ann = sv.PolygonZoneAnnotator(
         zone=cashier_obj, color=sv.Color.YELLOW,
